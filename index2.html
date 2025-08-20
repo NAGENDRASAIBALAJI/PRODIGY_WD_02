@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Elegant Stopwatch — High Precision</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#0f172a; --bg2:#1e293b; --card:rgba(255,255,255,.08);
+    --text:#e5e7eb; --muted:#94a3b8; --accent:#7c3aed; --accent-2:#22d3ee;
+    --ok:#10b981; --warn:#f59e0b; --danger:#ef4444; --shadow:0 20px 45px rgba(0,0,0,.35);
+    --ring:#ffffff33; --glass:#ffffff12; --border:#ffffff22;
+  }
+  /* Light theme overrides */
+  [data-theme="light"]{
+    --bg1:#e2e8f0; --bg2:#f8fafc; --card:rgba(255,255,255,.85);
+    --text:#0f172a; --muted:#475569; --accent:#6d28d9; --accent-2:#06b6d4;
+    --ring:#00000022; --glass:#00000008; --border:#0000001a; --shadow:0 20px 45px rgba(0,0,0,.12);
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:"Inter",system-ui,Segoe UI,Roboto,Arial,sans-serif; color:var(--text);
+    background: radial-gradient(1200px 1200px at 20% -10%, var(--accent) 0%, transparent 55%),
+                radial-gradient(1200px 1200px at 120% 10%, var(--accent-2) 0%, transparent 55%),
+                linear-gradient(135deg,var(--bg1),var(--bg2));
+    background-attachment: fixed;
+    animation: bgShift 18s ease-in-out infinite alternate;
+  }
+  @keyframes bgShift{
+    0%{background-position:0 0, 0 0, 0 0}
+    100%{background-position:-100px 40px, 120px -80px, 0 0}
+  }
+
+  .wrap{
+    max-width:1000px; margin:0 auto; padding:28px 20px 60px;
+    display:grid; gap:22px;
+  }
+
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+  }
+  .brand{
+    display:flex; align-items:center; gap:12px; font-weight:800; letter-spacing:.4px;
+  }
+  .logo{
+    width:38px; height:38px; border-radius:12px;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent-2), var(--accent));
+    box-shadow: var(--shadow);
+  }
+
+  .theme-toggle{
+    appearance:none; border:1px solid var(--border); background:var(--glass); color:var(--text);
+    padding:10px 14px; border-radius:14px; cursor:pointer; font-weight:600;
+    transition: transform .15s ease, background .2s ease, border-color .2s ease;
+    backdrop-filter: blur(8px);
+  }
+  .theme-toggle:hover{ transform: translateY(-1px); border-color:var(--ring) }
+
+  .card{
+    background:var(--card); border:1px solid var(--border); border-radius:22px; box-shadow:var(--shadow);
+    backdrop-filter: blur(14px);
+  }
+
+  .timer-card{ display:grid; grid-template-columns:1fr; gap:18px; padding:26px; position:relative; overflow:hidden }
+  .timer{
+    font-variant-numeric: tabular-nums; letter-spacing: .5px;
+    font-weight:800; font-size:clamp(34px, 7vw, 72px);
+    display:flex; align-items:baseline; gap:10px;
+  }
+  .ms{ font-size: .45em; opacity:.9 }
+  .hint{ color:var(--muted); font-size:13px }
+
+  .ring{
+    position:absolute; inset:-2px; pointer-events:none;
+    background:
+      radial-gradient(60% 60% at 50% 0%, transparent 20%, var(--ring) 21%, transparent 23%),
+      conic-gradient(from calc(var(--deg,0deg)), var(--accent), var(--accent-2), var(--accent));
+    mask: radial-gradient(closest-side, transparent 78%, #000 79%);
+    opacity:.4; transition:opacity .3s ease;
+  }
+  .timer-card:hover .ring{ opacity:.6 }
+
+  .controls{ display:flex; flex-wrap:wrap; gap:12px }
+
+  .btn{
+    appearance:none; border:1px solid var(--border); background:var(--glass); color:var(--text);
+    padding:12px 16px; border-radius:14px; cursor:pointer; font-weight:700;
+    display:inline-flex; align-items:center; gap:10px;
+    transition: transform .15s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+    backdrop-filter: blur(8px);
+  }
+  .btn:disabled{ opacity:.55; cursor:not-allowed }
+  .btn:hover:not(:disabled){ transform: translateY(-1px); border-color:var(--ring) }
+  .btn.primary{ background:linear-gradient(135deg, var(--accent), var(--accent-2)); border-color:transparent }
+  .btn.primary:hover{ box-shadow:0 10px 30px rgba(124,58,237,.35) }
+  .btn.destructive{ border-color:transparent; background:linear-gradient(135deg,#ef444433,#ef444422) }
+
+  .two-col{ display:grid; grid-template-columns:1.2fr .8fr; gap:22px }
+  @media (max-width:900px){ .two-col{ grid-template-columns:1fr } }
+
+  .laps{ padding:18px }
+  .laps-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px }
+  .laps-title{ font-weight:800; letter-spacing:.3px }
+  .small{ font-size:12px; color:var(--muted) }
+
+  .laps-list{
+    max-height:360px; overflow:auto; border-top:1px dashed var(--border);
+  }
+  .row{
+    display:grid; grid-template-columns:70px 1fr 1fr auto; gap:14px; align-items:center;
+    padding:12px 6px; border-bottom:1px dashed var(--border);
+  }
+  .row:nth-child(odd){ background:linear-gradient(0deg, var(--glass), transparent) }
+  .chip{ font-size:12px; padding:6px 8px; border-radius:999px; border:1px solid var(--border); background:var(--glass) }
+  .faster{ color:var(--ok) } .slower{ color:var(--danger) }
+  .ghost{ opacity:.8 }
+
+  canvas{ width:100%; height:110px; display:block }
+
+  kbd{
+    background:var(--glass); border:1px solid var(--border); padding:2px 6px; border-radius:6px;
+    font-weight:700; font-size:.9em
+  }
+  footer{ color:var(--muted); font-size:13px; display:flex; gap:12px; flex-wrap:wrap }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <div style="font-size:18px">Elegant Stopwatch</div>
+          <div class="hint">High-precision • Drift-free • Delightful</div>
+        </div>
+      </div>
+      <button id="themeBtn" class="theme-toggle" aria-label="Toggle theme">🌗 Theme</button>
+    </header>
+
+    <section class="card timer-card" aria-live="polite">
+      <div class="ring" id="ring"></div>
+      <div class="timer">
+        <span id="hh">00</span>:<span id="mm">00</span>:<span id="ss">00</span><span class="ms">.<span id="ms">000</span></span>
+      </div>
+      <div class="hint">Space = Start/Pause • L = Lap • R = Reset • D = Delete last lap</div>
+
+      <div class="controls">
+        <button id="startBtn" class="btn primary" aria-pressed="false">
+          ▶️ <span>Start</span>
+        </button>
+        <button id="lapBtn" class="btn" disabled>⏱️ Lap</button>
+        <button id="resetBtn" class="btn destructive" disabled>♻️ Reset</button>
+        <button id="exportBtn" class="btn">⬇️ Export CSV</button>
+        <button id="clearBtn" class="btn ghost">🧹 Clear Laps</button>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="card laps">
+        <div class="laps-head">
+          <div class="laps-title">Laps <span id="lapCount" class="small">0</span></div>
+          <div class="small ghost">Shows <em>Split</em> (since previous lap) & <em>Total</em></div>
+        </div>
+        <div class="laps-list" id="laps"></div>
+      </div>
+
+      <div class="card" style="padding:18px 16px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <div style="font-weight:800">Lap Splits Sparkline</div>
+          <div class="small ghost" id="stats">—</div>
+        </div>
+        <canvas id="spark" width="500" height="140" aria-label="Lap splits chart"></canvas>
+        <footer>
+          <div><kbd>Space</kbd> Start/Pause</div>
+          <div><kbd>L</kbd> Lap</div>
+          <div><kbd>R</kbd> Reset</div>
+          <div><kbd>D</kbd> Delete Last Lap</div>
+        </footer>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  // ===== Utilities =====
+  const pad = (n, w=2) => String(n).padStart(w,'0');
+  const fmt = (ms) => {
+    const h = Math.floor(ms/3600000);
+    const m = Math.floor((ms%3600000)/60000);
+    const s = Math.floor((ms%60000)/1000);
+    const milli = Math.floor(ms%1000);
+    return { h, m, s, milli, text: `${pad(h)}:${pad(m)}:${pad(s)}.${pad(milli,3)}` };
+  };
+  const now = () => performance.now();
+
+  // ===== State =====
+  let isRunning = false;
+  let startTime = 0;     // perf.now when started
+  let elapsed = 0;       // accumulated ms when paused
+  let rafId = null;
+  let laps = [];         // array of totals in ms (each lap capture total elapsed)
+  let lastSaveEpoch = Date.now();
+  let audioCtx = null;
+
+  // ===== Elements =====
+  const hh = document.getElementById('hh');
+  const mm = document.getElementById('mm');
+  const ss = document.getElementById('ss');
+  const ms = document.getElementById('ms');
+  const ring = document.getElementById('ring');
+
+  const startBtn = document.getElementById('startBtn');
+  const lapBtn = document.getElementById('lapBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const clearBtn = document.getElementById('clearBtn');
+
+  const list = document.getElementById('laps');
+  const lapCount = document.getElementById('lapCount');
+  const spark = document.getElementById('spark');
+  const stats = document.getElementById('stats');
+  const ctx = spark.getContext('2d');
+
+  // ===== Audio (lap beep) =====
+  function beep(){
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = 880;
+      g.gain.value = 0.0001;
+      o.connect(g); g.connect(audioCtx.destination);
+      const t = audioCtx.currentTime;
+      g.gain.exponentialRampToValueAtTime(0.07, t + 0.01);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      o.stop(t + 0.08);
+    }catch(e){}
+  }
+
+  // ===== Persistence =====
+  const STORAGE_KEY = 'elegant_stopwatch_v1';
+  function save(){
+    // throttle a bit
+    const d = Date.now();
+    if(d - lastSaveEpoch < 300) return;
+    lastSaveEpoch = d;
+    const payload = {
+      isRunning,
+      elapsed: currentElapsed(),
+      laps,
+      lastEpoch: d,
+      theme: document.body.getAttribute('data-theme') || null
+    };
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); }catch(e){}
+  }
+  function load(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+      const s = JSON.parse(raw);
+      elapsed = s.elapsed || 0;
+      laps = Array.isArray(s.laps) ? s.laps : [];
+      if(s.theme) setTheme(s.theme);
+      // If it was running, add the time passed while page was closed
+      if(s.isRunning && s.lastEpoch){
+        elapsed += (Date.now() - s.lastEpoch);
+        start(); // resume
+      }else{
+        updateDisplay(elapsed);
+        updateButtons();
+        renderLaps();
+      }
+    }catch(e){}
+  }
+
+  // ===== Timer Engine (rAF + performance.now) =====
+  function currentElapsed(){
+    return isRunning ? (elapsed + (now() - startTime)) : elapsed;
+  }
+
+  function tick(){
+    const t = currentElapsed();
+    updateDisplay(t);
+    updateRing(t);
+    if(isRunning) rafId = requestAnimationFrame(tick);
+  }
+
+  function updateDisplay(msVal){
+    const {h,m,s,milli} = fmt(msVal);
+    hh.textContent = pad(h);
+    mm.textContent = pad(m);
+    ss.textContent = pad(s);
+    ms.textContent = pad(milli,3);
+  }
+
+  function updateRing(msVal){
+    const deg = ( (msVal % 60000) / 60000 ) * 360;
+    ring.style.setProperty('--deg', `${deg}deg`);
+  }
+
+  // ===== Controls =====
+  function start(){
+    if(isRunning) return;
+    startTime = now();
+    isRunning = true;
+    tick();
+    startBtn.innerHTML = '⏸️ <span>Pause</span>';
+    startBtn.setAttribute('aria-pressed','true');
+    lapBtn.disabled = false;
+    resetBtn.disabled = false;
+    save();
+  }
+  function pause(){
+    if(!isRunning) return;
+    elapsed += (now() - startTime);
+    isRunning = false;
+    cancelAnimationFrame(rafId);
+    startBtn.innerHTML = '▶️ <span>Start</span>';
+    startBtn.setAttribute('aria-pressed','false');
+    save();
+  }
+  function reset(){
+    pause();
+    elapsed = 0;
+    updateDisplay(0);
+    laps = [];
+    renderLaps();
+    resetBtn.disabled = true;
+    lapBtn.disabled = true;
+    save();
+  }
+  function toggle(){ isRunning ? pause() : start(); }
+
+  function addLap(){
+    const total = currentElapsed();
+    if(total<=0) return;
+    laps.push(total);
+    renderLaps(true);
+    beep();
+    save();
+  }
+
+  function deleteLastLap(){
+    laps.pop();
+    renderLaps();
+    save();
+  }
+
+  // ===== Laps rendering & stats =====
+  function renderLaps(scrollToEnd=false){
+    list.innerHTML = '';
+    const splits = laps.map((t,i)=> t - (i? laps[i-1] : 0));
+    const best = splits.length ? Math.min(...splits) : null;
+    const worst = splits.length ? Math.max(...splits) : null;
+
+    laps.forEach((t,i)=>{
+      const split = splits[i];
+      const prev = i? splits[i-1] : null;
+      const diff = prev!=null ? split - prev : 0;
+
+      const row = document.createElement('div');
+      row.className = 'row';
+
+      const n = document.createElement('div');
+      n.innerHTML = `#${i+1}`;
+
+      const splitEl = document.createElement('div');
+      const fSplit = fmt(split).text;
+      const trend = (best===split)?'faster':(worst===split)?'slower':'';
+      splitEl.innerHTML = `<span class="chip ${trend}">${fSplit}</span>`;
+
+      const totalEl = document.createElement('div');
+      totalEl.innerHTML = `<span class="chip">${fmt(t).text}</span>`;
+
+      const actions = document.createElement('div');
+      const del = document.createElement('button');
+      del.className='btn'; del.style.padding='6px 10px';
+      del.innerText='🗑️';
+      del.title='Delete lap';
+      del.addEventListener('click', ()=>{
+        laps.splice(i,1);
+        renderLaps();
+        save();
+      });
+      actions.appendChild(del);
+
+      row.append(n, splitEl, totalEl, actions);
+      list.appendChild(row);
+    });
+
+    lapCount.textContent = String(laps.length);
+
+    drawSparkline(splits);
+    if(splits.length){
+      const avg = Math.round(splits.reduce((a,b)=>a+b,0)/splits.length);
+      stats.textContent = `Best ${fmt(best).text} • Avg ${fmt(avg).text} • Worst ${fmt(worst).text}`;
+    }else{
+      stats.textContent = '—';
+    }
+
+    if(scrollToEnd) list.scrollTop = list.scrollHeight;
+  }
+
+  // Simple sparkline of splits
+  function drawSparkline(values){
+    const dpr = window.devicePixelRatio || 1;
+    const W = spark.clientWidth * dpr;
+    const H = spark.clientHeight * dpr;
+    spark.width = W; spark.height = H;
+    ctx.clearRect(0,0,W,H);
+
+    if(!values.length){ return; }
+
+    const padding = 12 * dpr;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const range = Math.max(1, max - min);
+
+    const step = (W - padding*2) / Math.max(1, values.length-1);
+
+    // grid
+    ctx.globalAlpha = .25;
+    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--ring');
+    ctx.beginPath();
+    ctx.moveTo(padding, H/2);
+    ctx.lineTo(W - padding, H/2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // line
+    ctx.lineWidth = 3 * dpr;
+    ctx.lineJoin = 'round';
+    const grad = ctx.createLinearGradient(0,0,W,0);
+    grad.addColorStop(0, getComputedStyle(document.body).getPropertyValue('--accent').trim());
+    grad.addColorStop(1, getComputedStyle(document.body).getPropertyValue('--accent-2').trim());
+    ctx.strokeStyle = grad;
+
+    ctx.beginPath();
+    values.forEach((v,i)=>{
+      const x = padding + i*step;
+      const y = padding + (H - padding*2) * (1 - (v - min)/range);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+
+    // dots
+    ctx.fillStyle = '#fff';
+    values.forEach((v,i)=>{
+      const x = padding + i*step;
+      const y = padding + (H - padding*2) * (1 - (v - min)/range);
+      ctx.beginPath(); ctx.arc(x,y, 3*dpr, 0, Math.PI*2); ctx.fill();
+    });
+  }
+
+  // ===== Theme =====
+  const themeBtn = document.getElementById('themeBtn');
+  function setTheme(mode){
+    document.body.setAttribute('data-theme', mode);
+    themeBtn.textContent = (mode==='light') ? '🌙 Dark' : '🌞 Light';
+    save();
+  }
+  function initTheme(){
+    const stored = (()=>{ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}').theme }catch(e){ return null }})();
+    if(stored){ setTheme(stored); return; }
+    const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+    setTheme(prefersLight? 'light' : 'dark');
+  }
+
+  // ===== Events =====
+  startBtn.addEventListener('click', ()=> isRunning ? pause() : start());
+  lapBtn.addEventListener('click', addLap);
+  resetBtn.addEventListener('click', reset);
+  clearBtn.addEventListener('click', ()=>{ laps=[]; renderLaps(); save(); });
+  exportBtn.addEventListener('click', ()=>{
+    if(!laps.length) return;
+    const rows = ['Lap,Split (ms),Split (h:m:s.ms),Total (ms),Total (h:m:s.ms)'];
+    let prev = 0;
+    laps.forEach((t,i)=>{
+      const split = t - prev; prev = t;
+      const sFmt = fmt(split).text; const tFmt = fmt(t).text;
+      rows.push([i+1, split, sFmt, t, tFmt].join(','));
+    });
+    const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'laps.csv'; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space'){ e.preventDefault(); toggle(); }
+    else if(e.key.toLowerCase()==='l'){ addLap(); }
+    else if(e.key.toLowerCase()==='r'){ reset(); }
+    else if(e.key.toLowerCase()==='d'){ deleteLastLap(); }
+  });
+
+  // Buttons enable/disable logic
+  function updateButtons(){
+    startBtn.innerHTML = isRunning ? '⏸️ <span>Pause</span>' : '▶️ <span>Start</span>';
+    lapBtn.disabled = !isRunning;
+    resetBtn.disabled = currentElapsed() <= 0;
+  }
+
+  // Observe start/pause to keep buttons in sync
+  const syncInterval = setInterval(updateButtons, 200);
+
+  // ===== Boot =====
+  initTheme();
+  load(); // restore state if any
+
+  // Save periodically while running
+  setInterval(save, 1000);
+})();
+</script>
+</body>
+</html>
